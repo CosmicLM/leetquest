@@ -2,7 +2,7 @@
 // App files: newest from the network, saved copy when offline. Python and clips: saved copy first.
 const APP = 'leetquest-app', BIG = 'leetquest-big';
 const SHELL = ['./', 'styles.css', 'manifest.webmanifest', 'favicon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
-  ...['app', 'content', 'checks', 'words', 'stories', 'simple', 'basics', 'more', 'py', 'leet', 'guess', 'problems', 'spot', 'icons', 'draw', 'runner', 'store', 'py-worker'].map((f) => `src/${f}.js`), 'src/runner.py',
+  ...['app', 'content', 'checks', 'words', 'stories', 'simple', 'basics', 'more', 'py', 'leet', 'guess', 'code', 'big', 'problems', 'spot', 'icons', 'draw', 'runner', 'store', 'py-worker'].map((f) => `src/${f}.js`), 'src/runner.py',
   'public/media/captions.json', 'public/media/crops.json'];
 const PYTHON = ['pyodide.mjs', 'pyodide.asm.mjs', 'pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json'].map((f) => `vendor/pyodide/${f}`);
 

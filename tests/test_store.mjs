@@ -61,6 +61,17 @@ s.recordLeet(second(), 'alone', '2026-12-13'); assert.equal(s.nextLeet(null, '20
 s.recordLeet(first, 'help', '2026-12-15'); assert.equal(s.state.review.window.due, '2026-12-18');
 assert.equal(s.nextLeet('dfs', '2027-01-01'), null);
 
+// Practice mode.
+s.reset(); assert.equal(s.state.mode, null); s.setMode('practice');
+let mix = s.daily('2026-12-01'); assert.equal(mix.items.length, 3); assert.equal(new Set(mix.items.map((i) => i.id)).size, 3); assert.ok(mix.items.every((i) => i.stage === 'practice'));
+assert.equal(s.finishPractice('dfs~1', { helped: true }, '2026-12-01'), 25); assert.equal(s.countDone('dfs'), 0, 'with a hint the pattern is not known yet'); assert.equal(s.state.review.dfs.due, '2026-12-02');
+assert.equal(s.finishPractice('trie', {}, '2026-12-01'), 50); assert.equal(s.countDone('trie'), 4); assert.equal(s.state.review.trie.due, '2026-12-04');
+mix = s.daily('2026-12-02'); assert.equal(mix.items[0].id, 'dfs'); assert.ok(mix.items[0].review && mix.items[0].key !== 'dfs~1', 'the review is another problem'); assert.ok(!mix.items.slice(1).some((i) => ['dfs', 'trie'].includes(i.id)), 'patterns not practised yet come first');
+const own = s.openPractice(); assert.equal(s.openPractice(), own, 'stays until solved'); s.finishPractice(own, {}, '2026-12-02'); assert.equal(s.state.place.practice, undefined);
+s.setMode('learn'); assert.notEqual(s.daily('2026-12-02').items[0].stage, 'practice'); s.setMode('practice'); mix = s.daily('2026-12-02'); mix.items.forEach((_, i) => s.finishDaily(i, '2026-12-02')); assert.deepEqual(s.state.finished, ['2026-12-02']);
+s.setMode('learn'); assert.equal(s.daily('2026-12-02'), mix, 'a finished day stays finished after a switch');
+s.setMode('practice'); const met = new Set(); for (let n = 0; n < 400; n++) { const k = s.pickPractice(1)[0]; met.add(k); s.finishPractice(k, {}, '2026-12-03'); } assert.equal(met.size, 79, 'every problem comes up'); s.reset();
+
 for (let n = 0; n < 500; n++) {
   const hand = s.dealCards(cards, 8);
   assert.equal(hand.length, 8); assert.equal(new Set(hand).size, 8);

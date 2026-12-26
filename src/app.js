@@ -12,6 +12,7 @@ import { cards } from './spot.js';
 import { icon } from './icons.js';
 import { esc, draw, glide, paint } from './draw.js';
 import { warmUp, runPython } from './runner.js';
+import { big, blind } from './big.js';
 import * as store from './store.js';
 
 const app = document.getElementById('app');
@@ -54,12 +55,19 @@ function route() {
   else if (screen === 'learn' && known) learnScreen(id, Math.min(6, Math.max(0, Number(step) || 0)), day);
   else if (['build', 'fill', 'write'].includes(screen) && problemById[id]) {
     // New Python comes first, one small card each.
-    if (missingPieces(id).length) piecesScreen(id, screen, day);
+    if (store.state.mode !== 'practice' && missingPieces(id).length) piecesScreen(id, screen, day);
     else ({ build: buildScreen, fill: fillScreen, write: writeScreen })[screen](id, day);
   }
   else if (screen === 'leet' && known) leetScreen(id, Number(step) || 0);
   else if (screen === 'spot') spotScreen(day);
+  else if (screen === 'practice') {
+    // The address holds only a number, so it does not give the pattern away.
+    const key = Object.keys(problemById)[id === undefined ? -1 : Number(id)];
+    if (key) writeScreen(key, day, true); else go(`practice/${numberOf(store.openPractice())}`, { replace: true });
+  }
+  else if (screen === 'mode') modeScreen();
   else if (screen === 'settings') settingsScreen();
+  else if (screen === 'code') codeScreen();
   else home();
 }
 addEventListener('hashchange', route);
@@ -82,7 +90,9 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { const main = $('.sheet .main:not(:disabled)') || $('footer .main:not(:disabled)'); if (main) { e.preventDefault(); main.click(); } }
 });
 const suffix = (day) => (day === null ? '' : `?d=${day}`);
-const pathFor = (item, i) => (item.stage === 'basics' ? `basics/0?d=${i}` : item.stage === 'spot' ? `spot?d=${i}` : `${item.stage}/${item.key || item.id}${item.stage === 'learn' ? '/0' : ''}?d=${i}`);
+const numberOf = (key) => Object.keys(problemById).indexOf(key);
+const nameOf = (item) => (item.stage === 'practice' ? 'problem' : item.stage === 'spot' ? 'find the pattern' : item.stage === 'basics' ? 'start here' : STAGE[item.stage].name.toLowerCase());
+const pathFor = (item, i) => (item.stage === 'practice' ? `practice/${numberOf(item.key)}?d=${i}` : item.stage === 'basics' ? `basics/0?d=${i}` : item.stage === 'spot' ? `spot?d=${i}` : `${item.stage}/${item.key || item.id}${item.stage === 'learn' ? '/0' : ''}?d=${i}`);
 
 function page({ progress, title = '', body, footer = '', exit = '', cls = '' }) {
   app.className = `page ${cls}`;
@@ -96,9 +106,24 @@ const ring = (id, size = 68) => {
   const r = 30, c = 2 * Math.PI * r, part = c / 4, done = store.STAGES.map((s) => store.stageDone(id, s));
   return `<svg class="ring" viewBox="0 0 68 68" width="${size}" height="${size}">${done.map((ok, i) => `<circle cx="34" cy="34" r="${r}" class="${ok ? 'ok' : ''}" stroke-dasharray="${part - 7} ${c - part + 7}" stroke-dashoffset="${-(i * part) - 3.5}"/>`).join('')}</svg>`;
 };
+/** First question of the app, and later in Settings: be taught, or only practise. */
+function modeScreen() {
+  const now = store.state.mode;
+  page({ title: now ? 'How do you want to train?' : '', exit: 'settings', cls: `welcome ${now ? '' : 'first'}`, body: `
+    ${now ? '' : '<h1>How do you want to train?</h1>'}
+    ${APPLE && !onHomeScreen && !now ? PHONE_NOTE : ''}
+    <button class="choice ${now === 'learn' ? 'on' : ''}" data-m="learn"><b>Teach me</b><span>I am new to this, or I want to see how each pattern works.</span><small>Clips, blocks to drag, small steps</small></button>
+    <button class="choice ${now === 'practice' ? 'on' : ''}" data-m="practice"><b>Only practice</b><span>I can write Python. Give me problems and do not tell me the pattern.</span><small>Mixed problems, no lessons, slow code fails</small></button>
+    <p class="under">You can change this at any time in Settings. Your progress stays.</p>${now ? '' : '<button class="quiet link" id="havecode">I have a save code</button>'}` });
+  $$('.choice').forEach((b) => { b.onclick = () => { store.setMode(b.dataset.m); go('', { replace: true }); }; });
+  if (!now) $('#havecode').onclick = () => go('code');
+}
+const PHONE_NOTE = '<div class="note phone"><b>Do this first</b>Tap Share, then “Add to Home Screen”, and open the app from there. In Safari, an iPhone can delete your progress if you stay away for a week.</div>';
 function home() {
+  if (!store.state.mode) return modeScreen();
+  const solo = store.state.mode === 'practice';
   const plan = store.daily(), left = plan.items.findIndex((i) => !i.done), rest = store.isRest(), lv = store.level(), days = store.streak(), here = store.currentLesson(), real = store.nextLeet();
-  const todo = plan.items.map((it, i) => `<li class="${it.done ? 'done' : i === left ? 'now' : ''}"><span class="pip">${it.done ? I.check : it.stage === 'spot' ? '?' : it.stage === 'basics' ? 'A' : icon(it.id)}</span><div><b>${it.stage === 'spot' ? 'Find the pattern' : it.stage === 'basics' ? 'Start here' : esc(lessonById[it.id].title)}</b><small>${it.stage === 'spot' ? '6 quick cards' : it.stage === 'basics' ? 'How to read code. No knowledge needed.' : it.review ? `Review: ${it.key !== it.id && it.key ? 'a new problem' : `${STAGE[it.stage].name.toLowerCase()} it again`}` : STAGE[it.stage].what}</small></div></li>`).join('');
+  const todo = plan.items.map((it, i) => it.stage === 'practice' ? `<li class="${it.done ? 'done' : i === left ? 'now' : ''}"><span class="pip">${it.done ? I.check : i + 1}</span><div><b>${it.done ? esc(lessonById[it.id].title) : `Problem ${i + 1}`}</b><small>${it.done ? 'Solved' : it.review ? 'A pattern you have met before' : 'Which pattern is it?'}</small></div></li>` : `<li class="${it.done ? 'done' : i === left ? 'now' : ''}"><span class="pip">${it.done ? I.check : it.stage === 'spot' ? '?' : it.stage === 'basics' ? 'A' : icon(it.id)}</span><div><b>${it.stage === 'spot' ? 'Find the pattern' : it.stage === 'basics' ? 'Start here' : esc(lessonById[it.id].title)}</b><small>${it.stage === 'spot' ? '6 quick cards' : it.stage === 'basics' ? 'How to read code. No knowledge needed.' : it.review ? `Review: ${it.key !== it.id && it.key ? 'a new problem' : `${STAGE[it.stage].name.toLowerCase()} it again`}` : STAGE[it.stage].what}</small></div></li>`).join('');
   const all = left < 0;
   app.className = 'home';
   app.innerHTML = `
@@ -110,14 +135,16 @@ function home() {
         ${all ? '<p>Come back tomorrow, or keep going below.</p>' : rest ? '<p>Your streak is safe. Nothing to do.</p>' : `<ol>${todo}</ol>`}
         ${all ? '' : `<button class="main ${rest ? 'quiet' : ''}" id="start">${rest ? 'Practice anyway' : left > 0 ? 'Continue' : 'Start'}</button>`}
       </section>
+      ${solo ? `<button class="game" id="more"><span class="pip">+</span><div><b>One more problem</b><small>Mixed, as many as you like.</small></div>${I.next}</button>` : ''}
       <button class="game" id="game"><span class="deck"><i></i><i></i><i>?</i></span><div><b>Find the pattern</b><small>Read a problem, name the trick.${store.state.best ? ` Best run: ${store.state.best}` : ''}</small></div>${I.next}</button>
-      ${APPLE && !onHomeScreen ? '<div class="note phone"><b>Do this first</b>Tap Share, then “Add to Home Screen”, and open the app from there. In Safari, an iPhone can delete your progress if you stay away for a week.</div>' : ''}
+      ${APPLE && !onHomeScreen ? PHONE_NOTE : ''}
       ${real ? `<button class="game" id="real"><span class="pip real">LC</span><div><b>Try a real one</b><small>LeetCode ${real.n}: ${esc(real.title)}</small></div>${I.next}</button>` : ''}
-      <button class="game" id="basics" ${plan.items.some((i) => i.stage === 'basics' && !i.done) ? 'hidden' : ''}><span class="pip">A</span><div><b>Start here</b><small>How to read code, in ${basics.length} small cards.${store.state.basics ? ' Done.' : ''}</small></div>${I.next}</button>
+      <button class="game" id="basics" ${solo || plan.items.some((i) => i.stage === 'basics' && !i.done) ? 'hidden' : ''}><span class="pip">A</span><div><b>Start here</b><small>How to read code, in ${basics.length} small cards.${store.state.basics ? ' Done.' : ''}</small></div>${I.next}</button>
       <h2>The path</h2>
       <div class="path">${lessons.map((l, i) => `<button class="stop ${l.id === here.id ? 'here' : ''} ${store.countDone(l.id) === 4 ? 'full' : store.countDone(l.id) ? 'some' : ''}" data-id="${l.id}" style="--x:${[0, 1, 1.6, 1, 0, -1, -1.6, -1][i % 8]}"><span class="disc">${ring(l.id)}${icon(l.id)}</span><b>${esc(l.title)}</b><small>${esc(nick[l.id])}</small></button>`).join('')}</div>
     </main>`;
   if (!all) $('#start').onclick = () => go(pathFor(plan.items[left], left));
+  if (solo) $('#more').onclick = () => go('practice');
   $('#game').onclick = () => go('spot');
   if (real) $('#real').onclick = () => go(leetPath(real));
   $('#basics').onclick = () => go('basics/0');
@@ -282,6 +309,13 @@ const shake = (el) => { buzz([20, 40, 20]); el.animate([0, -6, 6, -3, 3, 0].map(
 // ---------- shared by the three coding stages
 const example = (p) => { const t = p.tests[0]; const [, want] = [0, t.want]; return `<div class="example"><code>${esc(`${p.fn}(${t.args.join(', ')})`)}</code>${I.next}<code class="want">${esc(want)}</code></div>`; };
 const task = (p) => `<section class="task"><p>${explain(esc(p.ask))}</p>${example(p)}</section>`;
+// Practice shows every small test, because nothing else explains the special cases.
+const soloTask = (p) => {
+  const text = p.tests.map((t) => t.args.join()).join(), first = p.tests[0].check?.startsWith('values');
+  return `<section class="task"><p>${explain(esc(blind[p.key] || p.ask))}</p>${p.tests.map((t) => `<div class="example"><code>${esc(`${p.fn}(${t.args.join(', ')})`)}</code>${I.next}<code class="want">${esc(t.want)}</code></div>`).join('')}</section>
+    ${/chain|circle/.test(text) ? `<p class="given">${/circle/.test(text) ? 'circle([1, 2, 3], 1) is a linked list whose last node points back to place 1. ' : 'chain([1, 2, 3]) is a linked list. '}You get its first node. A node has .val and .next${first ? '. Give back the first node of the new list' : ''}.</p>` : ''}
+    ${big[p.key] ? `<p class="given">It must also be quick with ${esc(big[p.key][0])}.</p>` : ''}`;
+};
 const chips = (p) => { const list = piecesIn(solution(p)); return list.length ? `<div class="chiprow">${list.map((c) => `<button type="button" class="chip" data-p="${c.id}">${esc(c.name)}</button>`).join('')}</div>` : ''; };
 const codeFooter = `<button class="side wide" id="hint">Hint</button><button class="main" id="run">Run</button>`;
 const kind = (code) => (/^(while|for)\b/.test(code) ? 'loop' : /^(if|else|elif)\b/.test(code) ? 'when' : /^return\b/.test(code) ? 'give' : /^def\b/.test(code) ? 'make' : 'do');
@@ -295,7 +329,7 @@ async function runCode({ id, stage, source, day, helped, button, onError }) {
   button.disabled = true; button.innerHTML = '<span class="spin"></span>Running';
   const slow = setTimeout(() => { button.innerHTML = '<span class="spin"></span>Starting Python'; }, 900);
   let result;
-  try { result = await runPython(p, source); } catch (e) {
+  try { result = await runPython(p, source, stage === 'practice'); } catch (e) {
     console.error(e);
     result = { ok: false, tests: [], steps: [], error: { kind: 'missing', line: 0, plain: 'Python did not start. Check your connection once, then press Run again.', python: String(e.message || e) } };
   }
@@ -303,16 +337,16 @@ async function runCode({ id, stage, source, day, helped, button, onError }) {
   if (!button.isConnected) return;
   button.disabled = false; button.textContent = 'Run';
   onError?.(result.error?.line || 0);
-  replay(p, source, result, () => { delete store.state.drafts[draftKey(id, stage)]; finish(id, stage, day, { helped: helped() }); });
+  replay(p, source, result, () => { delete store.state.drafts[draftKey(id, stage)]; (stage === 'practice' ? finishPractice(id, day, helped()) : finish(id, stage, day, { helped: helped() })); }, stage === 'practice');
 }
 
 let closeSheet = () => {};
 /** The learner's own code, one step at a time, with its real values drawn. */
-function replay(p, source, r, done) {
+function replay(p, source, r, done, solo = false) {
   const lines = source.replace(/\n+$/, '').split('\n'), steps = r.steps, study = { ...r, first: steps[0] };
   const test = r.tests[r.shown], good = r.ok;
-  let quiz = good ? questions(steps, lines, p, study) : [], asking = false;
-  const head = good ? `All ${r.tests.length} tests pass` : r.error ? (r.error.kind === 'endless' ? 'This never stops' : r.error.kind === 'crash' ? `Python stopped on line ${r.error.line}` : r.error.kind === 'syntax' ? `Line ${r.error.line} is not finished` : 'Not quite') : 'Not the right answer yet';
+  let quiz = good && !solo ? questions(steps, lines, p, study) : [], asking = false;
+  const head = good ? `All ${r.tests.length} tests pass` : r.error ? (r.error.kind === 'slow' ? 'Right, but too slow' : r.error.kind === 'big' ? 'Not with a big input' : r.error.kind === 'endless' ? 'This never stops' : r.error.kind === 'crash' ? `Python stopped on line ${r.error.line}` : r.error.kind === 'syntax' ? `Line ${r.error.line} is not finished` : 'Not quite') : 'Not the right answer yet';
   const more = good ? '' : r.error ? `<p>${esc(r.error.plain)}</p>${r.error.python ? `<code>${esc(r.error.python)}</code>` : ''}` : `<div class="versus"><span><small>should be</small><b>${esc(test.want)}</b></span><span class="bad"><small>yours gave</small><b>${esc(test.got)}</b></span></div>`;
   const sheet = document.createElement('div');
   sheet.className = `sheet ${good ? 'good' : 'bad'}`;
@@ -401,10 +435,21 @@ function finish(key, stage, day, { helped = false }) {
     title: all ? 'Done for today' : extra ? 'New problem solved' : full && stage === 'write' ? `You can write ${l.title} yourself` : `${STAGE[stage].name}: done`,
     line: helped ? 'You used a hint, so this one comes back tomorrow.' : stage === 'learn' ? 'You know how it moves.' : store.state.review[id] ? `It comes back for review on ${nice(store.state.review[id].due)}.` : '',
     earned, up: store.level().n > before,
-    main: day !== null ? (all ? ['Home', ''] : [`Next: ${items[left].stage === 'spot' ? 'find the pattern' : items[left].stage === 'basics' ? 'start here' : STAGE[items[left].stage].name.toLowerCase()}`, pathFor(items[left], left)]) : extra || full ? (another ? ['Another new one', `${store.reach(id)}/${another}`] : ['Back to the pattern', `lesson/${id}`]) : next ? [`Next: ${STAGE[next].name.toLowerCase()}`, next === 'learn' ? `learn/${id}/0` : `${next}/${id}`] : ['Home', ''],
+    main: day !== null ? (all ? ['Home', ''] : [`Next: ${nameOf(items[left])}`, pathFor(items[left], left)]) : extra || full ? (another ? ['Another new one', `${store.reach(id)}/${another}`] : ['Back to the pattern', `lesson/${id}`]) : next ? [`Next: ${STAGE[next].name.toLowerCase()}`, next === 'learn' ? `learn/${id}/0` : `${next}/${id}`] : ['Home', ''],
     burst: (full && stage === 'write') || all,
   });
   if (stage === 'write' && real && !helped) wonLink(`Try it on LeetCode: ${real.title}`, leetPath(real));
+}
+function finishPractice(key, day, helped) {
+  const id = key.split('~')[0], l = lessonById[id], before = store.level().n, earned = store.finishPractice(key, { helped });
+  const all = day === null ? false : store.finishDaily(day), items = store.daily().items, left = items.findIndex((i) => !i.done), real = store.nextLeet(id);
+  celebrate({
+    art: `<span class="disc big">${ring(id, 132)}${icon(id)}</span>`, title: all ? 'Done for today' : helped ? 'Solved, with a hint' : 'Solved',
+    line: `The pattern was ${l.title}: ${nick[id][0].toLowerCase()}${nick[id].slice(1)}. ${helped ? 'Tomorrow you get another problem for it.' : `It comes back on ${nice(store.state.review[id].due)}.`}`,
+    earned, up: store.level().n > before, burst: all || !helped,
+    main: day === null ? ['Another one', 'practice'] : all || left < 0 ? ['Home', ''] : ['Next problem', pathFor(items[left], left)],
+  });
+  if (helped) wonLink('See how this pattern works', `lesson/${id}`); else if (real) wonLink(`Try it on LeetCode: ${real.title}`, leetPath(real));
 }
 const wonLink = (label, path) => { const b = document.createElement('button'); b.className = 'quiet link'; b.textContent = label; b.onclick = () => go(path, { replace: true }); $('main').append(b); };
 function celebrate({ art, title, line, earned, up, main, burst }) {
@@ -575,17 +620,17 @@ function fillScreen(id, day) {
 }
 
 // ---------- 4. write it all
-function writeScreen(id, day) {
-  const p = problemById[id], saved = hold(id, 'write'), start = `def ${p.fn}(${p.args}):\n    `;
+function writeScreen(id, day, solo = false) {
+  const stage = solo ? 'practice' : 'write', p = problemById[id], saved = hold(id, stage), start = `def ${p.fn}(${p.args}):\n    `;
   warmUp().catch(() => {});
   let helped = saved?.helped || false, hints = 0;
-  const given = /deque/.test(solution(p)) ? 'deque' : /heappush/.test(solution(p)) ? 'heappush and heappop' : '';
-  page({ title: 'Write', exit: day === null ? `lesson/${p.id}` : '', cls: 'coding write', body: `${task(p)}${given ? `<p class="given">Ready to use: ${given}</p>` : ''}${p.view.nodes ? '<p class="given">A node has .val and .next</p>' : ''}${chips(p)}<div class="editor"><ol></ol><div class="sheetcode"><pre aria-hidden="true"></pre><textarea ${FIELD} wrap="off" aria-label="Your code"></textarea></div></div><div class="say" aria-live="polite"></div>`, footer: `${symbolBar(true)}<div class="row">${codeFooter}</div>` });
+  const given = solo ? 'deque, heappush, heappop, Counter, defaultdict' : /deque/.test(solution(p)) ? 'deque' : /heappush/.test(solution(p)) ? 'heappush and heappop' : '';
+  page({ title: solo ? 'Practice' : 'Write', exit: day === null && !solo ? `lesson/${p.id}` : '', cls: 'coding write', body: `${solo ? soloTask(p) : task(p)}${given ? `<p class="given">Ready to use: ${given}</p>` : ''}${!solo && p.view.nodes ? '<p class="given">A node has .val and .next</p>' : ''}${solo ? '' : chips(p)}<div class="editor"><ol></ol><div class="sheetcode"><pre aria-hidden="true"></pre><textarea ${FIELD} wrap="off" aria-label="Your code"></textarea></div></div><div class="say" aria-live="polite"></div>`, footer: `${symbolBar(true)}<div class="row">${codeFooter}</div>` });
   const area = $('textarea'), pre = $('.editor pre'), nums = $('.editor ol');
   let bad = 0;
   const sync = () => { pre.innerHTML = `${paint(area.value)}\n `; nums.innerHTML = area.value.split('\n').map((_, i) => `<li class="${i + 1 === bad ? 'broken' : ''}">${i + 1}</li>`).join(''); };
   area.value = saved?.code || start; sync();
-  area.oninput = () => { const s = straight(area.value); if (s !== area.value) { const c = area.selectionStart; area.value = s; area.setSelectionRange(c, c); } bad = 0; sync(); keep(id, 'write', { code: area.value, helped }); };
+  area.oninput = () => { const s = straight(area.value); if (s !== area.value) { const c = area.selectionStart; area.value = s; area.setSelectionRange(c, c); } bad = 0; sync(); keep(id, stage, { code: area.value, helped }); };
   const lineStart = () => area.value.lastIndexOf('\n', area.selectionStart - 1) + 1;
   const shift = (out) => { const a = lineStart(), c = area.selectionStart, pad = area.value.slice(a).match(/^ */)[0].length; if (out) { const cut = Math.min(4, pad); area.setRangeText('', a, a + cut); area.setSelectionRange(Math.max(a, c - cut), Math.max(a, c - cut)); } else { area.setRangeText('    ', a, a); area.setSelectionRange(c + 4, c + 4); } area.oninput(); };
   const newline = () => { const line = area.value.slice(lineStart(), area.selectionStart), pad = line.match(/^ */)[0]; insert(area, `\n${pad}${/:\s*(#.*)?$/.test(line) ? '    ' : ''}`); };
@@ -596,12 +641,13 @@ function writeScreen(id, day) {
   area.onkeydown = (e) => { if (e.key === 'Tab') { e.preventDefault(); shift(e.shiftKey); } };
   wireSymbols((k) => { area.focus(); k === 'tab' ? shift(false) : k === 'untab' ? shift(true) : insert(area, k); });
   $('#hint').onclick = () => {
-    helped = true; hints += 1; keep(id, 'write', { code: area.value, helped });
+    helped = true; hints += 1; keep(id, stage, { code: area.value, helped });
     const el = $('.say'); el.className = 'say tip';
-    el.innerHTML = hints === 1 ? `<b>The plan in words</b><ul>${p.blocks.map((b) => `<li style="--in:${b.indent}">${esc(b.words)}</li>`).join('')}</ul><small>Press Hint again to see the code.</small>` : `<b>One way to write it</b><pre>${paint(solution(p))}</pre>`;
+    if (solo && hints === 1) { el.innerHTML = `<b>This is: ${esc(lessonById[p.id].title)}</b><p>${esc(nick[p.id])}.</p><small>Press Hint again for the plan.</small>`; el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+    el.innerHTML = hints === (solo ? 2 : 1) ? `<b>The plan in words</b><ul>${p.blocks.map((b) => `<li style="--in:${b.indent}">${esc(b.words)}</li>`).join('')}</ul><small>Press Hint again to see the code.</small>` : `<b>One way to write it</b><pre>${paint(solution(p))}</pre>`;
     el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   };
-  $('#run').onclick = (e) => runCode({ id, stage: 'write', source: area.value, day, helped: () => helped, button: e.currentTarget, onError: (n) => { bad = n; sync(); } });
+  $('#run').onclick = (e) => runCode({ id, stage, source: area.value, day, helped: () => helped, button: e.currentTarget, onError: (n) => { bad = n; sync(); } });
 }
 
 // ---------- find the pattern
@@ -651,11 +697,15 @@ function settingsScreen() {
   const done = lessons.reduce((n, l) => n + store.countDone(l.id), 0);
   page({ title: 'Settings', cls: 'settings', body: `
     <label class="set"><div><b>Rest on Sunday</b><small>A free Sunday never breaks your streak.</small></div><input type="checkbox" id="rest" ${store.state.restSunday ? 'checked' : ''}/></label>
+    <button class="set" id="mode"><div><b>${store.state.mode === 'practice' ? 'Only practice' : 'Teach me'}</b><small>Change how you train.</small></div>${I.next}</button>
+    <button class="set" id="code"><div><b>Save code</b><small>Take your progress to another phone.</small></div>${I.next}</button>
     <button class="set" id="install" ${installer ? '' : 'hidden'}><div><b>Install the app</b><small>Its own icon and window.</small></div>${I.next}</button>
     <button class="set" id="offline" ${PACKAGED ? 'hidden' : ''}><div><b>Save all videos</b><small id="offnote">About 40 MB. Then everything works offline.</small></div>${I.next}</button>
     <div class="set"><div><b>${store.state.xp} XP</b><small>${done} of ${lessons.length * 4} stages done</small></div></div>
     <button class="set danger" id="reset"><div><b>Start over</b><small>Deletes your progress on this device.</small></div></button>
     <p class="under">Your progress stays on this device. LeetQuest is an independent learning project. It is not affiliated with, endorsed by, or connected to LeetCode.</p>` });
+  $('#mode').onclick = () => go('mode');
+  $('#code').onclick = () => go('code');
   $('#rest').onchange = (e) => { store.state.restSunday = e.target.checked; store.save(); };
   $('#install').onclick = async () => { await installer?.prompt(); installer = null; $('#install').hidden = true; };
   $('#offline').onclick = async () => {
@@ -668,11 +718,38 @@ function settingsScreen() {
   $('#reset').onclick = () => { if (!sure) { sure = true; $('#reset small').textContent = 'Tap again to delete everything. This cannot be undone.'; $('#reset').classList.add('sure'); return; } store.reset(); go(''); };
 }
 
+// ---------- save codes
+function codeScreen() {
+  const code = store.saveCode(), empty = !store.state.xp && lessons.every((l) => !store.countDone(l.id));
+  page({ title: 'Save code', exit: store.state.mode ? 'settings' : '', cls: 'codes', body: `
+    ${empty ? '<p>You have no progress here yet. Your code appears when you finish something.</p>' : `<p>Your progress is inside this code. Write it down, or send it to your other phone.</p>
+    <p class="savecode">${code.split('-').map((part) => `<span>${part}</span>`).join('')}</p><button class="main" id="copy">Copy the code</button>
+    <p class="under">It keeps the steps you finished, your level and your streak. The code changes when you make progress.</p>`}
+    <h2>Use a code</h2><p class="under">This adds to what is on this phone. Nothing gets lost.</p>
+    <form><input id="enter" ${FIELD.replace('autocapitalize="off"', 'autocapitalize="characters"')} enterkeyhint="done" maxlength="24" placeholder="XXXX-XXXX-XXXX" aria-label="Save code"/><button class="main">Check</button></form><div class="say" aria-live="polite"></div>
+    <details><summary>What is not in the code?</summary><ul><li>Which new problems and LeetCode problems you solved, and answers you have not finished.</li><li>Review dates. Your patterns come back two a day, from tomorrow.</li><li>The exact number for XP, and for streaks over 30 days. They are rounded down.</li></ul></details>` });
+  if ($('#copy')) $('#copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(code); $('#copy').textContent = 'Copied'; buzz(8); } catch { getSelection().selectAllChildren($('.savecode')); $('#copy').textContent = 'Not possible here. Write it down.'; }
+  };
+  const input = $('#enter'); input.oninput = () => say('', '');
+  $('form').onsubmit = (e) => {
+    e.preventDefault();
+    const saved = store.readCode(input.value);
+    if (saved.problem) { shake(input); return say('bad', 'That is not a code.', saved.problem); }
+    input.blur();
+    const n = Object.values(saved.levels).filter(Boolean).length, full = Object.values(saved.levels).filter((x) => x === 4).length;
+    say('good', 'This code holds:', `${n} ${n === 1 ? 'pattern' : 'patterns'} started, ${full} finished, level ${Math.floor(saved.xp / 100) + 1}, ${saved.streak} ${saved.streak === 1 ? 'day' : 'days'} in a row.`);
+    const add = document.createElement('button'); add.className = 'main'; add.textContent = 'Add it to this phone'; $('.say').append(add);
+    add.onclick = () => { if (store.useCode(saved)) { buzz(15); go(''); } else say('tip', 'Nothing new.', 'This phone already has all of it.'); };
+    add.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
+}
+
 if ('serviceWorker' in navigator && !PACKAGED) navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Offline mode is off:', e.message));
 // Used by the Android app. Back closes what is open, then goes back a screen; on the home screen it says no.
 window.goBack = () => {
   const open = $('.meaning'), sheet = $('.sheet');
-  if (open) open.remove(); else if (sheet) closeSheet(); else if (app.classList.contains('home')) return false; else if (app.classList.contains('won') || history.length < 2) go('', { replace: true }); else history.back();
+  if (open) open.remove(); else if (sheet) closeSheet(); else if (app.classList.contains('home') || app.classList.contains('first')) return false; else if (app.classList.contains('won') || history.length < 2) go('', { replace: true }); else history.back();
   return true;
 };
 // Reopened on a new day: show the new plan.

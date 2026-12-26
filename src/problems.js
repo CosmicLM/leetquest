@@ -75,7 +75,7 @@ while «left < right»: ## while the pointers have not met
         «right -= 1» ## move right down to a smaller number
 return [] ## they met: no such pair`,
   ['while left <= right: ## while left has not passed right', 'while left'],
-  [['[1, 3, 4, 8]', '7', '[1, 2]'], ['[2, 5, 9, 12]', '14', '[0, 3]'], ['[1, 3, 4, 8]', '8', '[]'], ['[]', '5', '[]']], { band: true }),
+  [['[1, 3, 4, 8]', '7', '[1, 2]'], ['[2, 6, 9, 12]', '14', '[0, 3]'], ['[1, 3, 4, 8]', '8', '[]'], ['[]', '5', '[]']], { band: true }),
 
   P('binary-search', 'first_at_least', 'nums, target', 'The list is sorted. Find the first position whose number is at least target.', `
 lo, hi = 0, «len(nums)» ## the answer is somewhere from lo to hi

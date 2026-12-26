@@ -13,6 +13,8 @@ A phone-first app for learning coding patterns a few minutes a day. It assumes n
 
 Before you code, short cards explain just the Python that problem needs. When your code passes, the replay stops up to three times and asks **what happens next**.
 
+On first open you choose **Teach me** (all of the above) or **Only practice**: three mixed problems a day, straight to an empty editor, without the pattern's name. The first hint names it. Code must also manage a big input: more than 15 times as long as the model solution on the same device is too slow. You can switch in Settings at any time.
+
 Each pattern has three more **new problems** with the same idea in a different story, and reviews use those first. Once you can write a pattern, the app suggests a **real LeetCode problem** for it. You say how it went, and that decides when the pattern comes back.
 
 Build, Fill and Write run as real Python, so any correct solution passes. Every run is replayed step by step with the values drawn.
@@ -27,7 +29,7 @@ There is no build step and nothing to install. Python in the browser comes from 
 python -m http.server 4173
 ```
 
-Open <http://localhost:4173>. Progress is stored in this browser only.
+Open <http://localhost:4173>. Progress is stored in this browser only. A 12-character **save code** (Settings) carries it to another device: the code holds the progress itself, so there is no account and no server.
 
 The app can be installed and works offline after the first visit. Clips are saved as you watch them, or all at once in Settings. Browsers allow installing and offline use only on `localhost` or over HTTPS.
 
@@ -41,7 +43,7 @@ You need iOS 16.4 or newer. Open the link above in Safari, tap Share, then **Add
 
 ```sh
 cd android && ./gradlew --offline assembleRelease
-cp app/build/outputs/apk/release/app-release.apk ../dist/LeetQuest-1.1.apk
+cp app/build/outputs/apk/release/app-release.apk ../dist/LeetQuest-1.3.apk
 ```
 
 Raise `versionCode` and `versionName` in `android/app/build.gradle.kts` for each new version. It is signed with this computer's debug key (`~/.android/debug.keystore`). Updates must use the same key, or Android asks you to uninstall first, which deletes your progress.
@@ -51,7 +53,9 @@ Raise `versionCode` and `versionName` in `android/app/build.gradle.kts` for each
 ```sh
 python3 tests/test_problems.py   # every solution passes, every wrong block fails
 python3 tests/test_teaching.py   # Python cards and "what happens next?" answers are right
+python3 tests/test_speed.py      # big inputs: good code passes, slow code is caught
 node tests/test_store.mjs        # streak, review dates, daily plan
+node tests/test_code.mjs         # save codes survive a round trip and catch typos
 ```
 
 ## Where things are
@@ -60,11 +64,13 @@ node tests/test_store.mjs        # streak, review dates, daily plan
 - `src/more.js`: three more problems per pattern
 - `src/py.js`: the Python cards; `src/guess.js`: the "what happens next?" questions
 - `src/leet.js`: the LeetCode problems the app links to
+- `src/big.js`: the big inputs for Only practice
 - `src/spot.js`: the Find the pattern cards
 - `src/basics.js`: the Start here cards
 - `src/stories.js`, `src/simple.js`: everyday pictures, word meanings, and the sentence under each clip (one per caption in `public/media/captions.json`)
 - `src/checks.js`, `src/words.js`: tap questions, headings and clues
 - `src/runner.py`: runs and records Python; `src/draw.js` draws the recording
+- `src/code.js`: the save codes
 - `src/store.js`: XP, streak and reviews; `src/app.js`: the screens
 - `sw.js`: offline use. Add new files to its list.
 

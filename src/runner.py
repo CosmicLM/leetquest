@@ -7,6 +7,7 @@ import copy
 import io
 import json
 import sys
+from time import perf_counter
 from collections import Counter, defaultdict, deque
 from contextlib import redirect_stdout
 from heapq import heapify, heappop, heappush
@@ -14,6 +15,7 @@ from heapq import heapify, heappop, heappush
 FILE = "<you>"
 MAX_EVENTS = 40_000   # beyond this we call it an endless loop
 MAX_STEPS = 260       # steps kept for drawing
+TOO_SLOW = 15         # times as long as the model solution, on the same device
 
 
 class Endless(BaseException):
@@ -28,6 +30,13 @@ class Node:
         Node.made.append(self)
 
 
+def forget():
+    """Take old chains apart before dropping them. Freeing 20,000 linked nodes at once overflows the browser's stack."""
+    for n in Node.made:
+        n.next = None
+    Node.made = []
+
+
 def chain(vals):
     nodes = [Node(v) for v in vals]
     for a, b in zip(nodes, nodes[1:]):
@@ -39,6 +48,11 @@ def circle(vals, back_to):
     head = chain(vals)
     Node.made[-1].next = Node.made[back_to]
     return head
+
+
+def layers(depth, width):
+    """Rows of places. Each one leads to three in the next row, so the number of paths explodes."""
+    return {f"{r}-{c}": [f"{r + 1}-{(c + k) % width}" for k in range(3)] if r + 1 < depth else [] for r in range(depth) for c in range(width)}
 
 
 def values(node):
@@ -61,7 +75,7 @@ def valid_order(got, graph):
 
 HELPERS = {"Node": Node, "deque": deque, "Counter": Counter, "defaultdict": defaultdict,
            "heappush": heappush, "heappop": heappop, "heapify": heapify}
-CHECKS = {"chain": chain, "circle": circle, "values": values, "same_items": same_items, "valid_order": valid_order}
+CHECKS = {"layers": layers, "chain": chain, "circle": circle, "values": values, "same_items": same_items, "valid_order": valid_order}
 
 
 def pack(v, depth=0):
@@ -183,7 +197,71 @@ def call(func, args):
     return result, error, steps
 
 
-def run(source, fn, tests):
+def timed(func, args, times, limit):
+    """Run without recording. Returns the result, the seconds it took (None if stopped), and the seconds per line."""
+    spent, last = defaultdict(float), [None, 0.0]
+    end = perf_counter() + limit
+
+    def trace(frame, event, arg):
+        if frame.f_code.co_filename != FILE:
+            return None
+        if event == "line":
+            now = perf_counter()
+            if last[0] is not None:
+                spent[last[0]] += now - last[1]
+            last[0], last[1] = frame.f_lineno, now
+            if now > end:
+                raise Endless
+        return trace
+
+    start, result = perf_counter(), None
+    sys.settrace(trace)
+    try:
+        for _ in range(times):
+            result = func(*args)
+        took = perf_counter() - start
+    except Endless:
+        took = None
+    finally:
+        sys.settrace(None)
+    if last[0] is not None:
+        spent[last[0]] += perf_counter() - last[1]
+    if took is not None and took > limit:
+        took = None
+    return result, took, spent
+
+
+def try_big(func, fn, big):
+    """The small tests pass. Does it also manage a big input? Gives back a problem, or None."""
+    model = dict(HELPERS)
+    exec(compile(big["model"], FILE, "exec"), model)
+
+    def make():
+        forget()
+        return [eval(a, {**HELPERS, **CHECKS}) for a in big["args"]]
+
+    want, base, _ = timed(model[fn], make(), big["times"], 60)
+    limit = max(0.3, min(base * TOO_SLOW, 5), base * 5)
+    args = make()
+    try:
+        got, took, spent = timed(func, args, big["times"], limit)
+    except Exception as e:
+        line, tb = 1, e.__traceback__
+        while tb:
+            if tb.tb_frame.f_code.co_filename == FILE:
+                line = tb.tb_lineno
+            tb = tb.tb_next
+        name = type(e).__name__
+        plain = "The function calls itself too many times inside itself. Python allows about 1,000." if name == "RecursionError" else FRIENDLY.get(name, "Python stopped on this line.")
+        return {"kind": "big", "line": line, "plain": f"The small tests pass, but not {big['what']}. {plain}", "python": f"{name}: {str(e)[:200]}"}
+    if took is None:
+        line = max(spent, key=spent.get, default=1)
+        return {"kind": "slow", "line": line, "plain": f"The answers are right, but {big['what']} take too long. Most of the time goes into line {line}. Can you do that work less often?", "python": ""}
+    good = eval(big["check"], {**CHECKS, "got": got, "want": want, "args": make()}) if big.get("check") else type(got) is type(want) and got == want
+    return None if good else {"kind": "big", "line": 0, "plain": f"The small tests pass, but with {big['what']} the answer is wrong.", "python": ""}
+
+
+def run(source, fn, tests, big=None):
     """tests: [arg, ..., want] or [arg, ..., want, check] as Python text."""
     try:
         tree = ast.parse(source, FILE)
@@ -204,7 +282,7 @@ def run(source, fn, tests):
         for i, test in enumerate(tests):
             n = func.__code__.co_argcount if hasattr(func, "__code__") else 0
             exprs, rest = test["args"], test
-            Node.made = []
+            forget()
             args = [eval(a, {**HELPERS, **CHECKS}) for a in exprs]
             before = [a for a in exprs]
             keep = copy.deepcopy(args) if not Node.made else args
@@ -223,10 +301,15 @@ def run(source, fn, tests):
             out["ok"] = out["ok"] and good
             if error and error["kind"] == "endless":
                 break
+    if out["ok"] and big:
+        with redirect_stdout(io.StringIO()):
+            out["error"] = try_big(func, fn, big)
+            forget()
+        out["ok"] = out["error"] is None
     out["printed"] = printed.getvalue()[:2000]
     return out
 
 
 def run_json(request):
     r = json.loads(request)
-    return json.dumps(run(r["source"], r["fn"], r["tests"]))
+    return json.dumps(run(r["source"], r["fn"], r["tests"], r.get("big")))
