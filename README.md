@@ -2,6 +2,8 @@
 
 **Play it: <https://cosmiclm.github.io/leetquest/>**
 
+![Three screens of the app: today's plan, a clip about the sliding window, and building code from blocks](docs/screens.jpg)
+
 > LeetQuest is an independent learning project. It is **not affiliated with, endorsed by, or connected to LeetCode**. "LeetCode" is a trademark of its owner. The app only names some LeetCode problems and links to them.
 
 A phone-first app for learning coding patterns a few minutes a day. It assumes no computer science knowledge. **Start here** teaches how to read code in seven cards. Then come 20 patterns, each in four stages:
