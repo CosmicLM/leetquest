@@ -1,0 +1,16 @@
+.venv/
+.manim-cache/
+.claude/
+__pycache__/
+backups/
+dist/
+/media/
+
+# full-length clips; the app only uses the *Step*.mp4 parts
+public/media/*Scene.mp4
+
+android/.gradle/
+android/**/build/
+android/local.properties
+*.keystore
+*.jks

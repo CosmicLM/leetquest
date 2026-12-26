@@ -1,0 +1,23 @@
+// Plain words for the Learn screens: when to think of the pattern, and a heading for each of its four clips.
+export const words = {
+  constraints: { clue: 'A size limit, or a time limit.', steps: ['Read the limits first', 'Count the steps', 'Find the fact that helps', 'Test what you assumed'] },
+  window: { clue: 'Longest or shortest part, with everything in a row.', steps: ['Neighbours in a row', 'Mark both ends', 'Grow, then repair', 'Remember the longest'] },
+  'two-pointers': { clue: 'A sorted list, and you need a pair.', steps: ['The list is sorted', 'One pointer at each end', 'Throw out what cannot work', 'Know when to stop'] },
+  'binary-search': { clue: 'Sorted, or it switches from no to yes once.', steps: ['One switch, no to yes', 'The answer hides in here', 'Look in the middle', 'Halve until one is left'] },
+  'hash-map': { clue: '“Have I seen this before?”', steps: ['Which partner do I need?', 'Keep a table', 'Ask first, then store', 'Found it'] },
+  'prefix-sum': { clue: 'Many sums over parts of a list.', steps: ['Total so far', 'Build the totals', 'One subtraction', 'Look back for a match'] },
+  bfs: { clue: 'The fewest moves, when every move costs the same.', steps: ['The shortest way', 'Start a waiting line', 'Explore in waves', 'First time is shortest'] },
+  dfs: { clue: 'Visit everything that is connected.', steps: ['One road to its end', 'Mark it first', 'Go deeper', 'Step back'] },
+  heap: { clue: 'The top 3, or always the smallest next.', steps: ['Keep only the best 3', 'Smallest on top', 'Throw out the smallest', 'Read the answer'] },
+  'monotonic-stack': { clue: 'How long until something bigger?', steps: ['Days that wait', 'Compare with the top', 'Clear everyone it beats', 'Finish the pile'] },
+  intervals: { clue: 'Times or ranges that can overlap.', steps: ['Does touching count?', 'Sort by start', 'Stretch the last one', 'A gap starts a new one'] },
+  backtracking: { clue: '“List every way.”', steps: ['Pick or skip', 'Choose one', 'Explore, then undo', 'Save copies, stop early'] },
+  dp: { clue: 'How many ways, or the best way, built from smaller answers.', steps: ['Say what dp[i] means', 'Look at the last move', 'Fill it from the start', 'Read the last one'] },
+  'fast-slow': { clue: 'A linked list that may run in a circle.', steps: ['Two speeds', 'They must meet', 'Where the circle starts', 'Try the tiny lists'] },
+  'reverse-list': { clue: 'Turn a linked list around.', steps: ['Two names to track', 'Save the next one', 'Flip and step', 'Return the new first'] },
+  greedy: { clue: 'One simple choice, and you can prove it is safe.', steps: ['Take what ends first', 'Remember one line', 'Why it is safe', 'Try to break a rule'] },
+  topological: { clue: 'Some things must come before others.', steps: ['Arrows mean “before”', 'Count the arrows', 'Take what is ready', 'Spot a circle'] },
+  'union-find': { clue: 'Groups that join over time.', steps: ['Everyone is a boss', 'Find the boss', 'Join two groups', 'Same boss, same group'] },
+  trie: { clue: 'Many words, and you search by how they start.', steps: ['Words begin at the root', 'Share the path', 'Mark where words end', 'Search letter by letter'] },
+  bits: { clue: 'Pairs that cancel, or on and off switches.', steps: ['Same cancels out', 'Find the lonely one', 'Is this switch on?', 'Watch the language'] },
+};
